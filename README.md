@@ -220,6 +220,40 @@ right away.
 
 ## Private Frankfurt downloader
 
+### Temporary alternative gateway, December 1–6, 2026
+
+The home host can temporarily reuse its existing `web10081` FRP tunnel to
+`39.100.154.38`, replacing the Xray listener with the private downloader.
+Run this from the home project directory:
+
+```sh
+sudo /home/justin/Projects/ytwatcher/.venv/bin/python /home/justin/Projects/ytwatcher/configure_tempdl_gateway.py
+```
+
+The installer asks for a new temporary `justin` password, validates an isolated
+nginx configuration, starts the authenticated loopback backend, and then
+disables `xray.service` and starts HTTPS on port `10081`. If the gateway fails
+to start, it restores Xray's previous enabled/running state. It preserves the
+FRP configuration and the main home nginx and ytwatcher services.
+
+Open `https://39.100.154.38:10081/` and accept the locally generated certificate.
+The existing Frankfurt logins and files are separate and are not migrated.
+Private files and accounts live in
+`~/.local/share/ytwatcher-temp-gateway/`, with the usual one-hour default
+download retention. Administrator `justin` can add accounts on the account page.
+
+`yt-temp-gateway-expire.timer` stops and disables both temporary services at
+**00:00 Monday, December 7, 2026, Europe/Madrid**, immediately after Sunday.
+The timer is persistent and both services also refuse to start after expiry.
+Xray remains disabled afterward. The installer refuses installation after
+that date. No existing Frankfurt data is deleted or modified.
+
+Gateway request timestamps, HTTP methods, response codes and response sizes
+are logged to `/var/log/ytwatcher-temp-gateway/access.log`, with daily rotation.
+URLs, credentials, cookies and client addresses are omitted. Inspect status
+with `systemctl status yt-temp-downloader yt-temp-gateway` and the expiry with
+`systemctl list-timers yt-temp-gateway-expire.timer`.
+
 The separate `yt_dl_temp.py` app isolates downloads by login account. Each
 account has its own files, job history, last-access times, and retention
 setting. Download and playback URLs verify the login too; knowing another
