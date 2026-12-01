@@ -75,14 +75,18 @@ def main():
     state.chmod(0o700)
     os.chown(state, account.pw_uid, account.pw_gid)
     users = state / '.web-users'
-    if not users.exists():
+    existing = users.read_text() if users.exists() else ''
+    names = {line.split()[0] for line in existing.splitlines()
+             if line.strip() and not line.lstrip().startswith('#')}
+    if 'justin' not in names:
         print('Create the temporary justin login. Existing Frankfurt accounts are unchanged.')
         password = getpass.getpass('New downloader password (8–72 UTF-8 bytes): ')
         confirmation = getpass.getpass('Confirm password: ')
         if password != confirmation or len(password) < 8 or len(password.encode()) > 72:
             raise SystemExit('Passwords must match and satisfy the length requirement.')
         hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-        write(users, f'justin {hashed}\n', 0o600)
+        write(users, existing.rstrip() + ('\n' if existing.strip() else '')
+              + f'justin {hashed}\n', 0o600)
         os.chown(users, account.pw_uid, account.pw_gid)
     if not users.read_text().strip():
         raise SystemExit('Account file is empty; no services changed.')
