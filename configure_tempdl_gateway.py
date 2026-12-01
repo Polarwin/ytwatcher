@@ -12,6 +12,7 @@ import pwd
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -38,9 +39,51 @@ def write(path, text, mode=0o644):
     path.chmod(mode)
 
 
+def copy_home_certificate():
+    """Use the LAN certificate only when it covers the public gateway IP."""
+    cert = PROJECT / '192.168.0.9+tailscale.pem'
+    key = PROJECT / '192.168.0.9+tailscale-key.pem'
+    san = subprocess.check_output(['openssl', 'x509', '-in', str(cert),
+                                   '-noout', '-ext', 'subjectAltName'], text=True)
+    names = {name.strip() for line in san.splitlines()[1:] for name in line.split(',')}
+    if f'IP Address:{PUBLIC_IP}' not in names:
+        raise RuntimeError(f'Home certificate must include IP address {PUBLIC_IP}.')
+    public = subprocess.check_output(['openssl', 'x509', '-in', str(cert), '-pubkey', '-noout'])
+    private_public = subprocess.check_output(['openssl', 'pkey', '-in', str(key), '-pubout'])
+    if public != private_public:
+        raise RuntimeError('Home certificate and private key do not match.')
+    shutil.copyfile(cert, CONFIG / 'server.crt')
+    shutil.copyfile(key, CONFIG / 'server.key')
+    (CONFIG / 'server.crt').chmod(0o644)
+    (CONFIG / 'server.key').chmod(0o600)
+
+
+def refresh_certificate():
+    if not (CONFIG / 'nginx.conf').is_file():
+        raise SystemExit('Install the temporary gateway first.')
+    backup = CONFIG / ('certificate-backup-' + str(time.time_ns()))
+    backup.mkdir(mode=0o700)
+    for name in ('server.crt', 'server.key'):
+        shutil.copy2(CONFIG / name, backup / name)
+    try:
+        copy_home_certificate()
+        run('nginx', '-t', '-p', str(CONFIG) + '/', '-c', str(CONFIG / 'nginx.conf'))
+        run('systemctl', 'kill', '--kill-whom=main', '--signal=HUP', GATEWAY)
+    except Exception:
+        for name in ('server.crt', 'server.key'):
+            shutil.copy2(backup / name, CONFIG / name)
+        raise
+    print('Gateway certificate reloaded. Downloader jobs were not restarted.')
+
+
 def main():
     if os.geteuid() != 0:
         raise SystemExit('Run using sudo and .venv/bin/python (see README).')
+    if sys.argv[1:] == ['--refresh-certificate']:
+        refresh_certificate()
+        return
+    if sys.argv[1:]:
+        raise SystemExit('Only supported option: --refresh-certificate')
     if time.time() >= EXPIRY.timestamp():
         raise SystemExit('The temporary access period has already ended.')
     account = pwd.getpwnam('justin')
@@ -97,12 +140,7 @@ def main():
     write(CONFIG / 'before-expiry', '#!/bin/sh\n'
           f'test "$(date +%s)" -lt {int(EXPIRY.timestamp())}\n', 0o755)
     if not (CONFIG / 'server.key').exists():
-        run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-            '-keyout', str(CONFIG / 'server.key'), '-out', str(CONFIG / 'server.crt'),
-            '-days', '7', '-subj', f'/CN={PUBLIC_IP}',
-            '-addext', f'subjectAltName=IP:{PUBLIC_IP},IP:192.168.0.9,IP:127.0.0.1',
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        (CONFIG / 'server.key').chmod(0o600)
+        copy_home_certificate()
     logs = Path('/var/log/ytwatcher-temp-gateway')
     logs.mkdir(mode=0o750, exist_ok=True)
     write(CONFIG / 'nginx.conf', f'''user www-data;

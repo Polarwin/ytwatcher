@@ -236,7 +236,17 @@ disables `xray.service` and starts HTTPS on port `10081`. If the gateway fails
 to start, it restores Xray's previous enabled/running state. It preserves the
 FRP configuration and the main home nginx and ytwatcher services.
 
-Open `https://39.100.154.38:10081/` and accept the locally generated certificate.
+Open `https://39.100.154.38:10081/`. Installation uses the home mkcert certificate,
+which must include `39.100.154.38`; devices that already trust this mkcert
+authority do not need a new authority installed. Other devices must trust the
+authority or accept a certificate warning. Never share the CA private key.
+To apply a renewed home certificate to an already running gateway without
+restarting downloader jobs, run:
+
+```sh
+sudo /home/justin/Projects/ytwatcher/.venv/bin/python /home/justin/Projects/ytwatcher/configure_tempdl_gateway.py --refresh-certificate
+```
+
 The existing Frankfurt logins and files are separate and are not migrated.
 Private files and accounts live in
 `~/.local/share/ytwatcher-temp-gateway/`, with the usual one-hour default
