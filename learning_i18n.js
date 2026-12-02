@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const messages = {
+  "Subtitle language": {"es": "Idioma de subtítulos", "de": "Untertitelsprache", "zh": "字幕语言"},
   "Reviewed meaning": {"es": "Significado revisado", "de": "Geprüfte Bedeutung", "zh": "已核对释义"},
   "Via English": {"es": "A través del inglés", "de": "Über Englisch", "zh": "经英语词义对应"},
   "Interface language": {

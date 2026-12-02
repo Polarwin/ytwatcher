@@ -365,6 +365,14 @@ item jumps to it; the ✕ button removes it. The queue and the repeat
 setting survive page reloads, but are per-browser, like the watched
 marks.
 
+When an item has multiple subtitle tracks, **Subtitle language** appears beside
+the subtitle tools. It switches the active track during audio or video playback
+without changing playback position. Copy, dictionary lookup, sentence translation
+and learning export use the selected track. The choice is saved per playlist
+item on that device and works offline when its subtitles have been preloaded.
+Untranslated tracks are preferred by default over YouTube tracks with
+target/source codes such as `de-en-US`.
+
 During playback, **Landscape** opens a landscape view of the player and
 its subtitle tools. When the screen stays portrait because rotation is
 locked, the view rotates sideways. Android uses browser fullscreen when

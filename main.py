@@ -1621,7 +1621,7 @@ def scan_downloads(download_dir, files=None):
 # Bump when the index.html template changes: the fingerprint below only
 # covers the file listing, so without this an existing index.html would
 # keep the old template until some video is added or removed.
-INDEX_TEMPLATE_VERSION = 132
+INDEX_TEMPLATE_VERSION = 133
 
 
 def static_folder_url(item):
@@ -1835,6 +1835,10 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "      border-radius: 4px; color: #e0e0e0; cursor: pointer;",
         "    }",
         "    .playlist button:hover { background: #3a3a3a; color: #fff; }",
+        "    #pl-subtitle-label { display: inline-flex; gap: .4rem; align-items: center; }",
+        "    #pl-subtitle-label[hidden] { display: none; }",
+        "    #pl-subtitle-language { font-size: 16px; max-width: 100%; padding: .4rem;",
+        "      background: #2a2a2a; color: #e0e0e0; border: 1px solid #444; border-radius: 4px; }",
         "    .playlist button.active { background: #16351b;"
         "      border-color: #7bd88a; color: #7bd88a; }",
         "    .pl-controls { display: flex; gap: .75rem; align-items: center; margin-top: .5rem;",
@@ -2086,6 +2090,8 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         '        <div id="pl-dict" hidden></div>',
         '        <div id="pl-sentence" role="status" aria-live="polite" hidden style="visibility:hidden"></div>',
         '        <div id="pl-sub-tools">',
+        '        <label id="pl-subtitle-label" hidden><span data-i18n="Subtitle language">Subtitle language</span> '
+        '<select id="pl-subtitle-language" aria-label="Subtitle language" data-i18n-aria-label="Subtitle language"></select></label>',
         '        <button id="pl-export-learning" type="button" hidden data-i18n="Export learning page">Export learning page</button>',
         '        <button id="pl-copy-subs" type="button" hidden>Copy subtitles</button>',
         '        <button id="pl-translate-sentence" type="button" hidden disabled>Translate sentence</button>',
@@ -2957,6 +2963,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "  var plAutolatest = document.getElementById(\"pl-autolatest\");",
         "  // Attach subtitle tracks stored on the playlist item",
         "  // (data-subs on the source li, see scan_downloads).",
+        *Path(__file__).with_name("subtitle_selector.js").read_text(encoding="utf-8").splitlines(),
         "  function plApplyTracks(item) {",
         '    plClearCopyFallback();',
         '    plSentenceClear();',
@@ -2976,21 +2983,23 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    // Keep audio mode during subtitle/library refreshes; metadata",
         "    // selects the mode when a different media file is loaded.",
         '    plVideo.querySelectorAll("track").forEach(function (t) { t.remove(); });',
+        '    plSubtitleLabel.hidden = true;',
         "    if (!item.subs) return;",
         "    var subs;",
         "    try { subs = JSON.parse(item.subs); } catch (e) { subs = null; }",
         "    if (!subs) return;",
-        "    var first = true;",
+        "    var selected = plFillSubtitleSelector(item, subs);",
         "    Object.keys(subs).forEach(function (lang) {",
         '      var tr = document.createElement("track");',
         '      tr.kind = "subtitles";',
         "      tr.srclang = lang;",
         "      tr.label = lang;",
         "      tr.src = subs[lang];",
-        "      if (first) { tr.default = true; first = false; }",
+        "      tr.default = lang === selected;",
         "      plVideo.appendChild(tr);",
         '      tr.track.addEventListener("cuechange", plUpdateSubs);',
         "    });",
+        "    plActivateSubtitle(selected);",
         "  }",
         "  // Custom subtitle overlay for audio-only playback (native cues",
         "  // break on small/mobile players). Preserve complete normal cues;",
@@ -3043,12 +3052,8 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    var subs;",
         "    try { subs = JSON.parse(item.subs); } catch (e) { subs = null; }",
         "    if (!subs) return;",
-        "    var langs = Object.keys(subs);",
-        "    if (!langs.length) return;",
-        "    // Prefer the plain language code ('es', 'en') over variants",
-        "    // like 'es-orig' or 'es-419'.",
-        "    var plain = langs.filter(function (l) { return l.indexOf(\"-\") < 0; });",
-        "    var lang = plain.length ? plain[0] : langs[0];",
+        "    var lang = plSelectedSubtitle(item, subs);",
+        "    if (!lang) return;",
         "    plSubLang = lang;",
         "    fetch(subs[lang]).then(function (r) {",
         '      if (!r.ok) throw new Error("HTTP " + r.status);',
@@ -3090,7 +3095,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    plSetSubtitleText(text);",
         "  }",
         "  var plSubRequest = 0;",
-        '  plVideo.textTracks.addEventListener("change", plUpdateSubs);',
+        '  plVideo.textTracks.addEventListener("change", plNativeSubtitleChange);',
         "  var plIndex = -1;",
         *Path(__file__).with_name("learning_i18n.js").read_text(encoding="utf-8").splitlines(),
         *Path(__file__).with_name("learning_share_ui.js").read_text(encoding="utf-8").splitlines(),
