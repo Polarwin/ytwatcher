@@ -1621,7 +1621,7 @@ def scan_downloads(download_dir, files=None):
 # Bump when the index.html template changes: the fingerprint below only
 # covers the file listing, so without this an existing index.html would
 # keep the old template until some video is added or removed.
-INDEX_TEMPLATE_VERSION = 133
+INDEX_TEMPLATE_VERSION = 134
 
 
 def static_folder_url(item):
@@ -3450,6 +3450,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    var idx = pl.findIndex(function (item) { return item.href === saved.href; });",
         "    if (idx < 0) { localStorage.removeItem(PL_POS_KEY); return; }",
         "    if (idx > 0) { pl = pl.slice(idx).concat(pl.slice(0, idx)); plSave(); }",
+        "    idx = 0; // the saved item is now at the head of the rotated queue",
         "    plIndex = 0;",
         "    plPlayer.hidden = false;",
         "    plNow.textContent = (idx + 1) + \"/\" + pl.length + \" \\u2014 \" + pl[idx].name;",
@@ -4078,20 +4079,28 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // Page navigations: network first, cached copy as offline fallback.
-  if (req.mode === "navigate") {
-    event.respondWith(fetch(req).then(function (resp) {
-      var copy = resp.clone();
-      caches.open(PAGE_CACHE).then(function (c) { c.put(self.registration.scope, copy); });
-      return resp;
-    }).catch(function () {
-      return caches.match(self.registration.scope).then(function (hit) {
-        return hit || Response.error();
-      });
-    }));
+  // A tapped media link is also a navigation. It must use the media cache,
+  // never receive library HTML or overwrite the offline library page.
+  var isMedia = MEDIA_RE.test(url.pathname);
+  var scope = new URL(self.registration.scope);
+  var isLibrary = url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html";
+  if (!isMedia && req.mode === "navigate" && isLibrary) {
+    event.respondWith((async function () {
+      var pages = await caches.open(PAGE_CACHE);
+      try {
+        var page = await fetch(req);
+        if (page.ok && /text\/html/i.test(page.headers.get("Content-Type") || "")) {
+          try { await pages.put(self.registration.scope, page.clone()); } catch (e) {}
+        }
+        return page;
+      } catch (e) {
+        var hit = await pages.match(self.registration.scope);
+        return hit && /text\/html/i.test(hit.headers.get("Content-Type") || "") ? hit : Response.error();
+      }
+    })());
     return;
   }
-  if (!MEDIA_RE.test(url.pathname)) return;
+  if (!isMedia) return;
   event.respondWith((async function () {
     var cache = await caches.open(MEDIA_CACHE);
     // Word dictionaries are small and rebuildable. Refresh online; retain
@@ -4110,15 +4119,21 @@ self.addEventListener("fetch", function (event) {
     var cached = await cache.match(req, { ignoreSearch: true });
     if (cached) {
       var range = req.headers.get("range");
-      var m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+      var m = range && /^bytes=(\d*)-(\d*)$/.exec(range);
       if (m) {
         var buf = await cached.arrayBuffer();
-        var start = +m[1];
-        var end = m[2] ? Math.min(+m[2], buf.byteLength - 1) : buf.byteLength - 1;
+        var size = buf.byteLength;
+        var start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+        var end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+        if ((!m[1] && (!m[2] || Number(m[2]) === 0)) || !Number.isSafeInteger(start) ||
+            !Number.isSafeInteger(end) || start >= size || start > end) {
+          return new Response(null, {status: 416, headers: {"Content-Range": "bytes */" + size}});
+        }
         return new Response(buf.slice(start, end + 1), {
           status: 206,
           headers: {
-            "Content-Range": "bytes " + start + "-" + end + "/" + buf.byteLength,
+            "Content-Range": "bytes " + start + "-" + end + "/" + size,
+            "Content-Length": String(end - start + 1),
             "Accept-Ranges": "bytes",
             "Content-Type": cached.headers.get("Content-Type") || "application/octet-stream",
           },
@@ -4127,7 +4142,11 @@ self.addEventListener("fetch", function (event) {
       return cached;
     }
     var resp = await fetch(req);
-    if (resp.ok) cache.put(req, resp.clone());
+    // Cache Storage rejects partial 206 responses. Only complete files
+    // belong here; range misses may still stream directly when online.
+    if (resp.status === 200) {
+      try { await cache.put(req, resp.clone()); } catch (e) {}
+    }
     return resp;
   })());
 });

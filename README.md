@@ -467,6 +467,13 @@ lookup fallback. No LLM or Google calls are made during lexicon building or
 offline preload. Sentence translations remain on demand. Refresh the page and
 run **Preload offline** again to update dictionaries already cached on a phone.
 
+Preloaded media can play sequentially, by selecting a playlist entry, or by
+opening its title in the library. Media navigations use the media cache; only
+the library's own URL can fall back to the cached library HTML. Opening a media
+link never replaces the cached library page. Cached media supports normal and
+suffix byte ranges for offline playback and seeking. Refresh online once to
+receive service-worker fixes; existing cached files are retained.
+
 On each device, cached playlist media, subtitles and word dictionaries expire
 90 minutes after a video is marked watched, including offline. Undoing the mark cancels
 pending expiry. Cleanup runs roughly once per minute while the library is
