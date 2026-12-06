@@ -1621,7 +1621,7 @@ def scan_downloads(download_dir, files=None):
 # Bump when the index.html template changes: the fingerprint below only
 # covers the file listing, so without this an existing index.html would
 # keep the old template until some video is added or removed.
-INDEX_TEMPLATE_VERSION = 134
+INDEX_TEMPLATE_VERSION = 135
 
 
 def static_folder_url(item):
@@ -2452,7 +2452,8 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "  }",
         "  dlForm.addEventListener(\"submit\", function (ev) {",
         "    ev.preventDefault();",
-        "    var url = document.getElementById(\"dl-url\").value.trim();",
+        '    var urlInput = document.getElementById("dl-url");',
+        "    var url = urlInput.value.trim();",
         "    var quality = document.getElementById(\"dl-quality\").value;",
         "    if (!url) return;",
         "    dlStatus.textContent = \"starting\\u2026\";",
@@ -2464,6 +2465,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "      if (!r.ok) return r.json().then(function (d) { throw new Error(d.error || (\"HTTP \" + r.status)); });",
         "      return r.json();",
         "    }).then(function (d) {",
+        '      if (urlInput.value.trim() === url) urlInput.value = "";',
         "      dlStatus.textContent = \"downloading\\u2026\";",
         "      pollDownloads(d.job_id);",
         "    }).catch(function (e) {",

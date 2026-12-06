@@ -180,6 +180,10 @@ invalid):
 
 ## Manual downloads
 
+The manual-download URL box clears when the server accepts the request. A URL
+typed while the request is pending is preserved, and rejected requests leave
+the submitted text available for correction.
+
 Dictionary lookups keep the subtitle language fixed, including `es-orig` → `es`.
 Fallback-cache entries record their provider, language pair, and lookup version.
 Legacy fallback answers from the former language-detection path are rechecked
