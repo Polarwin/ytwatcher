@@ -5358,7 +5358,7 @@ def download_video(sub, video, download_dir, subdir=None):
         "-f", sub["quality"],
         # Truncate the title to 200 BYTES: CJK titles are 3 bytes/char and
         # would otherwise exceed the 255-byte filename limit (Errno 36).
-        "-o", str(out_dir / "%(title).200B [%(id)s].%(ext)s"),
+        "-o", str(out_dir / "%(title).150B [%(id)s].%(ext)s"),
         "--no-playlist",
         "--print", "after_move:%(filepath)s\t%(duration)s",
     ]
@@ -5492,7 +5492,7 @@ def download_manually(url, out_dir, fmt=None, sort=None, job_id=None):
         YT_DLP,
         "--no-playlist",
         "--print", "after_move:%(filepath)s\t%(duration)s",
-        "-o", str(out_dir / "%(title).200B [%(id)s].%(ext)s"),
+        "-o", str(out_dir / "%(title).150B [%(id)s].%(ext)s"),
     ]
     if fmt:
         cmd += ["-f", fmt]

@@ -421,7 +421,7 @@ def cleanup_loop():
 
 def run_download(job_id, url, preset, user):
     folder = TEMP_DIR / user_key(user)
-    out = folder / "%(title).200B [%(id)s].%(ext)s"
+    out = folder / "%(title).150B [%(id)s].%(ext)s"
     cmd = [main.YT_DLP, "--no-playlist", "--no-mtime",
            "--print", "after_move:%(filepath)s", "-f", PRESETS[preset],
            "-o", str(out), url]

@@ -180,6 +180,12 @@ invalid):
 
 ## Manual downloads
 
+Subscription downloads, manual downloads (web and CLI), and temporary downloads
+limit the title portion of filenames to **150 UTF-8 bytes** using
+`%(title).150B [%(id)s].%(ext)s`. The video ID is preserved, with extra filename
+space left for subtitle language codes, dictionaries and temporary suffixes.
+This applies to future downloads; existing files are not renamed.
+
 The manual-download URL box clears when the server accepts the request. A URL
 typed while the request is pending is preserved, and rejected requests leave
 the submitted text available for correction.
