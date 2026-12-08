@@ -1621,7 +1621,7 @@ def scan_downloads(download_dir, files=None):
 # Bump when the index.html template changes: the fingerprint below only
 # covers the file listing, so without this an existing index.html would
 # keep the old template until some video is added or removed.
-INDEX_TEMPLATE_VERSION = 135
+INDEX_TEMPLATE_VERSION = 136
 
 
 def static_folder_url(item):
@@ -2133,7 +2133,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         'videos only">Spanish</button>',
         '        <label><input type="checkbox" id="pl-repeat"> Repeat</label>',
         '        <label><input type="checkbox" id="pl-autowatch" '
-        'title="Mark playlist items as watched once they have played to the end"> Autowatch</label>',
+        'title="Mark playlist items as watched once they have played to the end, or when you switch to another item"> Autowatch</label>',
         '        <label><input type="checkbox" id="pl-autolatest" '
         'title="Automatically queue new Latest videos as they appear"> Auto-add latest</label>',
         '        </span>',
@@ -3289,6 +3289,24 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "  }",
         "  function plPlayAt(i) {",
         "    if (i < 0 || i >= pl.length) return;",
+        "    // Switching to another item with Autowatch on marks the one",
+        "    // that is playing as watched (exactly like playing it to the",
+        "    // end) and drops it from the queue. Clicking the playing item",
+        "    // itself (i == 0) changes nothing, and plAdvance already did",
+        "    // its own marking before it calls plPlayAt(0).",
+        "    if (i > 0 && plAutowatch.checked && plIndex >= 0 && pl[plIndex]) {",
+        "      var swId = plItemId(pl[plIndex]);",
+        "      if (swId && !watched.has(swId)) {",
+        "        watched.add(swId);",
+        "        save(watched);",
+        "        report(swId, true);",
+        "        applyAll();",
+        "      }",
+        "      pl.splice(plIndex, 1);",
+        "      if (plIndex < i) i--;",
+        "      plIndex = -1;",
+        "      plSave();",
+        "    }",
         "    // Rotate the queue so the playing item is always the first",
         "    // entry: finished items move to the end (or get removed when",
         "    // watched), so the next one to play is always at index 0.",
