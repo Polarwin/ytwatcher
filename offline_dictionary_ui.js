@@ -44,12 +44,12 @@ function plEnsureDictionary(item, source) {
     Object.keys(subs).find(function (lang) { return plBaseLanguage(lang) === plBaseLanguage(source); });
   return lang ? plLoadDictionary(item, source, subs[lang]) : Promise.resolve(null);
 }
-async function plPrepareDictionary(item, source, url, cache) {
+async function plPrepareDictionary(item, source, url, cache, signal) {
   var deadline = Date.now() + 60000, job, buildError = null;
   try {
     do {
       var response = await fetch(API + "/build-dict", {
-        method: "POST", headers: {"Content-Type": "application/json"},
+        method: "POST", signal: signal, headers: {"Content-Type": "application/json"},
         body: JSON.stringify({path: decodeURIComponent(url.replace(/\?.*$/, ""))})
       });
       if (!response.ok) throw new Error("Offline dictionary build unavailable");
@@ -60,11 +60,13 @@ async function plPrepareDictionary(item, source, url, cache) {
     } while (Date.now() < deadline);
     if (job.status !== "done") throw new Error("Dictionary still building");
   } catch (e) { buildError = e; }
+  if (signal && signal.aborted) throw signal.reason;
   var dictUrl = plDictionaryURL(url);
-  var downloaded = await fetch(dictUrl, {cache: "reload"});
+  var downloaded = await fetch(dictUrl, {cache: "reload", signal: signal, headers: {"X-YTWatcher-Preload": "1"}});
   if (!downloaded.ok) throw new Error("Offline dictionary unavailable");
   var data = await downloaded.clone().json();
   if (!data._meta || data._meta.version < 2) throw buildError || new Error("Word dictionaries need rebuilding");
+  if (signal && signal.aborted) throw signal.reason;
   await cache.put(dictUrl, downloaded);
   plDictCache[plDictionaryKey(item, source)] = data;
   return data;

@@ -1844,6 +1844,10 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    .pl-controls { display: flex; gap: .75rem; align-items: center; margin-top: .5rem;",
         "      flex-wrap: wrap; }",
         "    .pl-controls button { white-space: nowrap; }",
+        "    #pl-wifi-timer:not([hidden]) { display: inline-flex; gap: .45rem; align-items: center; flex-wrap: wrap; }",
+        "    #pl-wifi-duration { white-space: nowrap; }",
+        "    #pl-wifi-duration input { width: 3.6em; padding: .3rem; font-size: 16px; text-align: center;",
+        "      color: inherit; background: #222; border: 1px solid #666; border-radius: .35rem; }",
         "    .pl-controls label { color: #bbb; font-size: .9rem; }",
         "    .pl-block { display: flex; gap: .75rem; align-items: center;",
         "      margin-left: auto; flex-wrap: nowrap;",
@@ -1945,6 +1949,14 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    li.pl-queued .entry-row > a { font-weight: bold; }",
         "    li.pl-queued .entry-row > a::before { content: \"\\2261  \"; color: #7bd88a; }",
         "    li.watched { opacity: .45; }",
+        "    .entry-title .pl-save-one { width: 8.5em; margin-right: .45rem; padding: .18rem 0;",
+        "      font-variant-numeric: tabular-nums;",
+        "      line-height: 1.3; font-family: inherit; font-size: .82rem; font-weight: 600;",
+        "      border: 1px solid #34736c; border-radius: .35rem; background: #162a2b; color: #86f3db;",
+        "      cursor: pointer; white-space: nowrap; vertical-align: middle; }",
+        "    .pl-save-one:enabled:hover { background: #21514d; }",
+        "    .pl-save-one:disabled { opacity: .5; cursor: default; }",
+        "    li.pl-offline .pl-save-one { background: #103c39; border-color: transparent; opacity: 1; }",
         "    li.watched a { text-decoration: line-through; }",
         "    li.watched .watch-btn { color: #7bd88a; border-color: #7bd88a; }",
         "    footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #333; color: #888; font-size: .85rem; text-align: center; }",
@@ -2121,6 +2133,14 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         '        <button type="button" id="pl-clear">Clear</button>',
         '        <button type="button" id="pl-preload" '
         'title="Cache all playlist files on this device for offline playback">Preload offline</button>',
+        '        <button type="button" id="pl-pause-auto" hidden>Pause preload</button>',
+        '        <span id="pl-wifi-timer"><span id="pl-wifi-duration" hidden>',
+        '          <label><input id="pl-wifi-hours" aria-label="Wi-Fi timer hours" type="number" inputmode="numeric" min="0" value="5" required> h</label>',
+        '          <label><input id="pl-wifi-minutes" aria-label="Wi-Fi timer minutes" type="number" inputmode="numeric" min="0" max="59" value="0" required> min</label>',
+        '        </span><button type="button" id="pl-wifi-confirm" hidden aria-pressed="false">I’m on Wi-Fi</button></span>',
+        '        <small id="pl-wifi-note"></small>',
+        '        <label title="On the next manual preload, fetch fresh subtitles and word dictionaries for this playlist">'
+        '<input type="checkbox" id="pl-refresh-extras" autocomplete="off"> Refresh subtitles &amp; dictionaries</label>',
         '        <button type="button" id="pl-clearcache" '
         'title="Remove all cached media and the offline page copy from this device">Clear cache</button>',
         '        <span id="pl-offline-status" role="status"></span>',
@@ -2135,7 +2155,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         '        <label><input type="checkbox" id="pl-autowatch" '
         'title="Mark playlist items as watched once they have played to the end, or when you switch to another item"> Autowatch</label>',
         '        <label><input type="checkbox" id="pl-autolatest" '
-        'title="Automatically queue new Latest videos as they appear"> Auto-add latest</label>',
+        'title="Queue new videos after the first item on Wi-Fi, or at the end otherwise"> Auto-add latest</label>',
         '        </span>',
         '      </div>',
         '      <ul id="pl-items"></ul>',
@@ -2564,7 +2584,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    catch (e) { return []; }",
         "  }",
         "  var pl = plLoad();",
-        "  function plSave() { localStorage.setItem(PL_KEY, JSON.stringify(pl)); }",
+        "  function plSave() { localStorage.setItem(PL_KEY, JSON.stringify(pl)); plWifiCheck(); }",
         "  var plItems = document.getElementById(\"pl-items\");",
         "  var plEmpty = document.getElementById(\"pl-empty\");",
         "  var plPlayer = document.getElementById(\"pl-player\");",
@@ -3114,7 +3134,25 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    var m = item.name.match(/\\[([A-Za-z0-9_-]{11})\\]/);",
         "    return m ? m[1] : null;",
         "  }",
+        *r"""
+  // Only explicit removals exclude items. Playback and watched sync also
+  // shorten the queue, but should not change automatic selection preferences.
+  var plExcludedKey = "ytwatcher:playlist-auto-excluded";
+  function plAutoExcluded() {
+    try { return new Set(JSON.parse(localStorage.getItem(plExcludedKey) || "[]")); }
+    catch (e) { return new Set(); }
+  }
+  function plExcludeRemoved(items) {
+    var excluded = plAutoExcluded();
+    items.forEach(function (item) {
+      var id = plItemId(item);
+      if (id) excluded.add(id);
+    });
+    localStorage.setItem(plExcludedKey, JSON.stringify(Array.from(excluded)));
+  }
+""".splitlines(),
         "  function plRemoveAt(i, markWatched) {",
+        "    plExcludeRemoved([pl[i]]);",
         "    var removed = pl[i];",
         "    var removedCurrent = plIndex === i;",
         "    var nextIndex = -1;",
@@ -3509,12 +3547,15 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "  plAutolatest.addEventListener(\"change\", function () {",
         "    localStorage.setItem(PL_AUTOLATEST_KEY, plAutolatest.checked ? \"1\" : \"0\");",
         "    if (plAutolatest.checked) plAutoAddLatest();",
+        "    else { plPendingLatest = []; plWifiCheck(); }",
         "  });",
         "  document.getElementById(\"pl-play\").addEventListener(\"click\", function () {",
         "    if (plIndex < 0) plNewCycle();",
         "    plPlayAt(plIndex >= 0 ? plIndex : 0);",
         "  });",
         "  function plQueueFrom(selector, shuffle, autoplay, includeHidden) {",
+        "    // Auto-add never starts playback. Manual adds can restore excluded IDs.",
+        "    var skipIds = autoplay === false ? plAutoExcluded() : new Set();",
         "    // Queue every matching listed video that isn't queued yet.",
         "    // Hidden entries are skipped: 'old' files, entries of a",
         "    // collapsed section, and watched/hidden Latest items.",
@@ -3523,10 +3564,10 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    // queue the Espanol videos even when the section is folded);",
         "    // 'old' entries stay excluded.",
         "    var have = {};",
-        "    pl.forEach(function (item) { have[item.href] = true; });",
+        "    pl.forEach(function (item) { have[item.href] = true; skipIds.add(plItemId(item)); });",
         "    var fresh = [];",
         "    document.querySelectorAll(selector).forEach(function (li) {",
-        "      if (li.hidden) return;",
+        "      if (li.hidden || skipIds.has(li.dataset.id)) return;",
         "      if (!includeHidden) {",
         '        var ul = li.closest("ul");',
         '        var body = li.closest(".chan-body");',
@@ -3536,6 +3577,7 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "      var href = a.getAttribute(\"href\");",
         "      if (!have[href]) {",
         "        have[href] = true;",
+        "        skipIds.add(li.dataset.id);",
         "        fresh.push({ href: href, name: a.textContent, id: li.dataset.id, subs: li.dataset.subs || \"\", dur: li.dataset.dur || \"\" });",
         "      }",
         "    });",
@@ -3546,10 +3588,21 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "        var t = fresh[i]; fresh[i] = fresh[j]; fresh[j] = t;",
         "      }",
         "    }",
-        "    plQueueItems(fresh, autoplay);",
+        *r"""
+    if (autoplay === false && (plWifiReady() || plPendingLatest.length)) {
+      plStageLatest(fresh);
+      return;
+    }
+    plQueueItems(fresh, autoplay);
+""".splitlines(),
         "  }",
         "  function plQueueItems(fresh, autoplay) {",
-        "    pl = pl.concat(fresh);",
+        "    // Only Auto-add latest passes autoplay=false. Preserve the batch order.",
+        "    if (autoplay === false && pl.length && plOnWifi()) {",
+        "      pl.splice(1, 0, ...fresh);",
+        "    } else {",
+        "      pl = pl.concat(fresh);",
+        "    }",
         "    plSave();",
         "    // Queue was empty: start playing right away (manual bulk",
         "    // buttons only; the automatic pass never starts playback).",
@@ -3616,10 +3669,13 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "    }",
         "  }",
         "  plSpanish.addEventListener(\"click\", function () {",
+        "    plPendingLatest = [];",
         "    plSetSpanish(!plSpanish.classList.contains(\"active\"));",
         "  });",
         "  if (localStorage.getItem(PL_SPANISH_KEY) === \"1\") plSetSpanish(true, true);",
         "  document.getElementById(\"pl-clear\").addEventListener(\"click\", function () {",
+        "    plExcludeRemoved(pl.concat(plPendingLatest));",
+        "    plPendingLatest = [];",
         "    pl = [];",
         "    plIndex = -1;",
         "    plSavePos();",
@@ -3695,72 +3751,21 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "  if (\"serviceWorker\" in navigator && location.protocol === \"https:\") {",
         "    navigator.serviceWorker.register(\"sw.js\").catch(function () {});",
         "  }",
-        "  // Cache every playlist file via the Cache Storage API so the",
-        "  // service worker can serve them offline. iOS only grants a",
-        "  // durable cache quota to home-screen apps, so for real offline",
-        "  // use add the page to the home screen first.",
-        "  document.getElementById(\"pl-preload\").addEventListener(\"click\", async function () {",
-        "    if (!(\"caches\" in window)) {",
-        "      window.alert(\"Caching is not supported by this browser\");",
-        "      return;",
-        "    }",
-        "    var btn = this;",
-        "    var label = btn.textContent;",
-        "    btn.disabled = true;",
-        "    try {",
-        "      var cache = await caches.open(\"ytwatcher-media-v1\");",
-        "      var expiryState = plCacheExpiryRead();",
-        "      plCacheExpiryRemember(expiryState); plCacheExpiryWrite(expiryState);",
-        "      var done = 0, failed = 0, dictPending = 0, coverage = {};",
-        "      for (var i = 0; i < pl.length; i++) {",
-        "        btn.textContent = \"Caching \" + (i + 1) + \"/\" + pl.length + \"…\";",
-        "        try {",
-        "          var cached = await cache.match(pl[i].href, { ignoreSearch: true });",
-        "          if (!cached) await cache.add(pl[i].href);",
-        "          done++;",
-        "        } catch (e) { failed++; }",
-        "        // Subtitles and their dictionaries are needed offline too.",
-        "        var subs = null;",
-        "        try { subs = JSON.parse(pl[i].subs || \"{}\"); } catch (e) {}",
-        "        if (subs) {",
-        "          for (var lang in subs) {",
-        "            try { await cache.add(subs[lang]); } catch (e) { failed++; }",
-        '            try {',
-        '              var dictionary = await plPrepareDictionary(pl[i], lang, subs[lang], cache);',
-        '              var counts = dictionary._meta && dictionary._meta.coverage || {};',
-        '              Object.keys(counts).forEach(function (target) {',
-        '                if (!coverage[target]) coverage[target] = {found: 0, total: 0};',
-        '                coverage[target].found += counts[target].found;',
-        '                coverage[target].total += counts[target].total;',
-        '              });',
-        '            } catch (e) { dictPending++; }',
-        "          }",
-        "        }",
-        "      }",
-        "      btn.textContent = \"✓ cached: \" + done + (failed ? \" (\" + failed + \" failed)\" : \"\")",
-        "        + (dictPending ? \" — \" + dictPending + \" word dictionaries unavailable\" : \"\");",
-        '      var summary = Object.keys(coverage).map(function (target) {',
-        '        var count = coverage[target];',
-        '        return target.toUpperCase() + " " + (count.total ? Math.round(100 * count.found / count.total) : 0) + "%";',
-        '      }).join(" · ");',
-        '      document.getElementById("pl-offline-status").textContent = summary ?',
-        '        "Offline word coverage: " + summary + ". Missing words need a connection." : "";',
-        "    } catch (e) {",
-        "      window.alert(\"Preload failed: \" + (e.message || e));",
-        "      btn.textContent = label;",
-        "    }",
-        "    setTimeout(function () { btn.disabled = false; btn.textContent = label; }, 3000);",
-        "  });",
+        *Path(__file__).with_name("offline_preload.js").read_text(encoding="utf-8").splitlines(),
         "  // Drop everything the preload button / the service worker",
         "  // cached on this device (media and the offline page copy).",
         "  document.getElementById(\"pl-clearcache\").addEventListener(\"click\", async function () {",
         "    if (!(\"caches\" in window)) return;",
         "    if (!window.confirm(\"Clear all cached media and the offline page copy on this device?\")) return;",
+        "    clearTimeout(plWifiTimer);",
+        "    plStopPreload(plPreloadPaused);",
         "    var btn = this;",
         "    var label = btn.textContent;",
         "    btn.disabled = true;",
         "    try {",
+        "      for (var name of await caches.keys()) if (name.startsWith(plPartialPrefix)) await caches.delete(name);",
         "      await caches.delete(\"ytwatcher-media-v1\");",
+        "      plOfflineRefresh();",
         "      await caches.delete(\"ytwatcher-page-v1\");",
         "      btn.textContent = \"✓ cache cleared\";",
         "    } catch (e) {",
@@ -3775,13 +3780,45 @@ def generate_index_html(groups, total, channels, now_str, fp, latest=None, api_p
         "  // playback by itself.",
         "  function plAutoAddLatest() {",
         "    if (!plAutolatest.checked) return;",
-        "    if (plSpanish.classList.contains(\"active\")) {",
-        "      plQueueFrom(\"section[data-channel='Espanol'] li[data-id]:not(.watched)\", false, false, true);",
+        "    // On startup Safari may still be checking the router. Re-read the",
+        "    // current list when that check ends, without moving existing items.",
+        "    if (pl.length > 1 && plRouterCheck && !plOnWifi()) {",
+        "      plRouterPromise.then(plAutoAddLatest);",
         "      return;",
         "    }",
-        "    plQueueFrom(\"section.latest li[data-id]:not(.watched)\", false, false);",
-        "  }",
+        *r"""
+    var spanish = plSpanish.classList.contains("active");
+    var selector = spanish ? "section[data-channel='Espanol'] li[data-id]:not(.watched)" :
+      "section.latest li[data-id]:not(.watched)";
+    plQueueFrom(selector, false, false, spanish);
+
+    // A timer may start after the page already appended Latest while offline.
+    // Apply this once per confirmation so reloads never undo a later drag or skip.
+    var key = "ytwatcher:playlist-prioritized-until";
+    if (!plWifiConfirmed() || !plOnWifi() || localStorage.getItem(key) === String(plWifiUntil)) return;
+    localStorage.setItem(key, String(plWifiUntil));
+    var queued = new Map(pl.slice(1).map(function (item) { return [plItemId(item), item]; }));
+    var next = new Set();
+    document.querySelectorAll(selector).forEach(function (li) {
+      var item = queued.get(li.dataset.id);
+      if (item && !li.hidden && !item.cyclePlayed) next.add(item);
+    });
+    if (!next.size) return;
+    var rest = pl.slice(1).filter(function (item) { return !next.has(item); });
+    pl = [pl[0], ...next, ...rest];
+    plSave();
+    plRender();
+  }
+  // The timer's own handler restores its deadline before this listener runs.
+  if (plWifiConfirm) plWifiConfirm.addEventListener("click", function () {
+    if (plWifiConfirmed()) plAutoAddLatest();
+  });
+  window.addEventListener("storage", function (event) {
+    if (event.key === plWifiUntilKey && plWifiConfirmed()) plAutoAddLatest();
+  });
+""".splitlines(),
         "  function plUpdateButtons() {",
+        "    plOfflinePaint();",
         "    var playingHref = plIndex >= 0 && pl[plIndex] ? pl[plIndex].href : null;",
         "    document.querySelectorAll(\".pl-add\").forEach(function (btn) {",
         "      var li = btn.closest(\"li\");",
@@ -4120,7 +4157,9 @@ self.addEventListener("fetch", function (event) {
     })());
     return;
   }
-  if (!isMedia) return;
+  // Explicit preload owns its abortable fetch and cache write. A cloned
+  // response here would keep downloading after the page cancels its copy.
+  if (!isMedia || req.headers.has("X-YTWatcher-Preload")) return;
   event.respondWith((async function () {
     var cache = await caches.open(MEDIA_CACHE);
     // Word dictionaries are small and rebuildable. Refresh online; retain
@@ -4165,7 +4204,13 @@ self.addEventListener("fetch", function (event) {
     // Cache Storage rejects partial 206 responses. Only complete files
     // belong here; range misses may still stream directly when online.
     if (resp.status === 200) {
-      try { await cache.put(req, resp.clone()); } catch (e) {}
+      try {
+        await cache.put(req, resp.clone());
+        if (!/\.vtt$/i.test(url.pathname)) {
+          var client = event.clientId && await self.clients.get(event.clientId);
+          if (client) client.postMessage("ytwatcher-media-cached");
+        }
+      } catch (e) {}
     }
     return resp;
   })());

@@ -362,7 +362,14 @@ the filename), so it survives index rebuilds.
 
 Playlist rows use the same title, metadata, and media tools as Latest. The separate
 Latest list starts collapsed; use **Show** to open it. **Add latest** and
-**Auto-add latest** work while it is collapsed.
+**Auto-add latest** work while it is collapsed. On Wi-Fi, **Auto-add latest**
+inserts new arrivals after the first playlist item, in listing order. When
+automatic preloading is active, each arrival joins the playlist only after
+its media file is cached. Failed or canceled downloads stay out of the
+playlist. Off Wi-Fi, new arrivals go at the end. Tapping **I’m on Wi-Fi** with Auto-add enabled also moves
+already queued, unplayed Latest items behind the first item once per timer.
+Ending the timer leaves the queue in place. Pausing
+preload does not change ordering. Manual **Add latest** always appends.
 
 Each entry also has a **+ Playlist** button. Queued entries are marked
 without relying on color: the button reads **✓ In playlist** (click it

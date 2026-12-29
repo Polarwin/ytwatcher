@@ -79,6 +79,7 @@ function plCacheExpiryMarkMany(changes, timestamp) {
   plCacheExpiryWrite(state);
 }
 async function plCacheExpirySweep() {
+  if (plPreloadPaused) return;
   if (!('caches' in window)) return;
   var state = plCacheExpiryRead();
   plCacheExpiryRemember(state);
@@ -87,6 +88,7 @@ async function plCacheExpirySweep() {
   var requests = await cache.keys();
   var playing = plVideo && !plVideo.paused ? plCacheExpiryId(plCacheExpiryPath(plVideo.currentSrc), state) : null;
   for (var request of requests) {
+    if (plPreloadPaused) return;
     var path = plCacheExpiryPath(request.url), id = plCacheExpiryId(path, state);
     // Re-read marks so an unmark in another tab cancels pending cleanup.
     var latest = plCacheExpiryRead();
@@ -112,7 +114,10 @@ async function plCacheExpiryRefresh() {
     } catch (e) { /* Offline: use previously confirmed watched timestamps. */ }
     await plCacheExpirySweep();
   } catch (e) { console.warn('Offline cache cleanup postponed:', e); }
-  finally { plCacheExpiryBusy = false; }
+  finally {
+    plCacheExpiryBusy = false;
+    plOfflineRefresh();
+  }
 }
 setInterval(plCacheExpiryRefresh, 60000);
 window.addEventListener('pageshow', plCacheExpiryRefresh);
